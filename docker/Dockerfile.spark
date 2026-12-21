@@ -1,0 +1,29 @@
+# ==============================================================================
+# Dockerfile: Apache Spark 3.5.3 Standalone with GraphFrames 0.8.3
+# ==============================================================================
+FROM apache/spark:3.5.3-python3
+
+LABEL maintainer="Dang Minh Quan - IT3150 Project 1"
+LABEL description="Apache Spark 3.5.3 with pre-baked GraphFrames 0.8.3"
+
+USER root
+
+ADD --chmod=644 https://repos.spark-packages.org/graphframes/graphframes/0.8.3-spark3.5-s_2.12/graphframes-0.8.3-spark3.5-s_2.12.jar /opt/spark/jars/graphframes-0.8.3-spark3.5-s_2.12.jar
+
+ENV SPARK_HOME=/opt/spark
+ENV PYTHONPATH="${SPARK_HOME}/python:${SPARK_HOME}/python/lib/py4j-0.10.9.7-src.zip:/opt/spark-apps:${PYTHONPATH}"
+
+RUN pip3 install --no-cache-dir \
+    graphframes==0.6 \
+    pyyaml>=6.0.2 \
+    requests>=2.32.0 \
+    pandas>=2.2.0 \
+    pyarrow>=17.0.0 \
+    openpyxl>=3.1.2 \
+    numpy>=1.26.0 \
+    networkx>=3.2.1 \
+    psutil>=5.9.8 \
+    pytest>=8.3.0
+
+WORKDIR /opt/spark-apps
+USER spark

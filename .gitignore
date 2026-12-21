@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+env/
+venv/
+ENV/
+
+# Spark / Hadoop
+metastore_db/
+derby.log
+*.jar
+checkpoint/
+/tmp/
+.ivy2/
+
+# Data & Lakehouse Artifacts (keep data/serving_layer.db if needed or regenerate via pipeline)
+data/raw/
+data/refined/
+data/partitioned/
+data/graph/
+data/experiments/
+data/processed/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Frontend node artifacts (keep dist/ built for single-command offline defense demos)
+src/dashboard/web/node_modules/
+src/dashboard/web/.vite/
+
+# PyTest / Ruff
+.pytest_cache/
+.ruff_cache/

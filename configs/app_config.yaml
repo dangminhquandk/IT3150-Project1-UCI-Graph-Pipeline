@@ -1,0 +1,44 @@
+# ==============================================================================
+# Application & Pipeline Configuration — IT3150 Project 1
+# ==============================================================================
+
+app:
+  name: "UCIRetailGraphLakehouse"
+  environment: "local"  # "local" or "cluster"
+  log_level: "INFO"
+
+spark:
+  local:
+    master: "local[*]"
+    driver_memory: "4g"
+    executor_memory: "4g"
+    shuffle_partitions: 8
+  cluster:
+    master: "spark://spark-master:7077"
+    driver_memory: "4g"
+    executor_memory: "2g"
+    shuffle_partitions: 16
+  checkpoint_dir: "/tmp/spark-checkpoints"
+  packages:
+    - "graphframes:graphframes:0.8.3-spark3.5-s_2.12"
+  repositories:
+    - "https://repos.spark-packages.org/"
+
+lakehouse:
+  uci_dataset_url: "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip"
+  parquet_compression: "snappy"
+  row_group_size_bytes: 134217728
+  page_size_bytes: 1048576
+
+graph:
+  min_basket_size: 2
+  max_basket_size: 80
+  min_co_purchase_support: 5
+  min_lift: 1.2
+  full_top_k_neighbors: 25
+  backbone_top_k: 12
+  pagerank_reset_prob: 0.15
+  pagerank_max_iter: 15
+  pagerank_tol: 1.0e-7
+  pagerank_checkpoint_interval: 5
+  lpa_max_iter: 10
