@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "Nếu bạn tham khảo mã nguồn hoặc kết quả thực nghiệm từ đồ án này, vui lòng trích dẫn như sau."
+title: "IT3150 Project I: Distributed Lakehouse & Co-Purchase Graph Analytics Pipeline"
+type: software
+authors:
+  - family-names: "Đặng"
+    given-names: "Minh Quân"
+    affiliation: "School of Information and Communication Technology (SoICT), Hanoi University of Science and Technology (HUST)"
+version: "1.0.0"
+date-released: "2026-12-27"
+license: MIT
+repository-code: "https://github.com/dangminhquandk/IT3150-Project1-UCI-Graph-Pipeline"
+url: "https://github.com/dangminhquandk/IT3150-Project1-UCI-Graph-Pipeline"
+keywords:
+  - apache-spark
+  - pyspark
+  - graphframes
+  - weighted-pagerank
+  - lakehouse
+  - parquet
+  - co-purchase-network
+  - uci-online-retail-ii
+  - fastapi
+  - react
+references:
+  - type: dataset
+    title: "Online Retail II"
+    authors:
+      - family-names: "Chen"
+        given-names: "Daqing"
+    year: 2012
+    doi: "10.24432/C5CG6D"
+    url: "https://archive.ics.uci.edu/dataset/502/online+retail+ii"
+    publisher:
+      name: "UCI Machine Learning Repository"
