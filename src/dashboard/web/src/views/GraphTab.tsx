@@ -40,6 +40,7 @@ export default function GraphTab({
   const [ego, setEgo] = useState<EgoGraphResponse | null>(null);
   const [showMotifs, setShowMotifs] = useState(true);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [tableHoveredSku, setTableHoveredSku] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [subView, setSubView] = useState<"gainers" | "top_wpr" | "communities">("gainers");
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function GraphTab({
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
+    setTableHoveredSku(null);
     api
       .graphEgo(anchorSku, controller.signal)
       .then(setEgo)
@@ -115,6 +117,12 @@ export default function GraphTab({
           và bảo toàn tổng xác suất bằng{" "}
           <span className="tabular-nums text-ink font-medium">{summary.total_mass.toFixed(6)}</span>{" "}
           qua {summary.convergence.length} vòng lặp.
+        </p>
+        <p className="mt-2 text-[13px] text-muted tabular-nums">
+          Quy mô đồ thị:{" "}
+          <span className="font-medium text-ink">{fmtInt(summary.product_count)}</span> SKU ·{" "}
+          <span className="font-medium text-ink">{fmtInt(summary.community_count)}</span> cụm LPA ·{" "}
+          <span className="font-medium text-ink">{fmtInt(summary.motif_count)}</span> gợi ý 2 bước
         </p>
       </section>
 
@@ -199,6 +207,8 @@ export default function GraphTab({
               data={ego}
               showMotifs={showMotifs}
               onSelectSku={pivotToSku}
+              externalHoveredId={tableHoveredSku}
+              onHoverSku={setTableHoveredSku}
             />
           ) : (
             <div className="flex h-[500px] items-center justify-center rounded-sm border border-hairline bg-surface/35 text-[13.5px] text-muted">
@@ -224,18 +234,44 @@ export default function GraphTab({
                 <table className="w-full text-[12px] tabular-nums">
                   <thead>
                     <tr className="border-b border-hairline bg-surface/75 text-[11px] font-medium text-muted">
-                      <th className="py-1.5 pl-1.5 text-left">Qua cầu B</th>
-                      <th className="py-1.5 px-1.5 text-left">Gợi ý C</th>
-                      <th className="py-1.5 px-1.5 text-right">Lift</th>
-                      <th className="py-1.5 pr-1.5 text-right">Score</th>
+                      <th
+                        className="cursor-help py-1.5 pl-1.5 text-left underline decoration-dotted decoration-ink/30 underline-offset-2"
+                        title="Món trung gian (B) hay được mua cùng sản phẩm tâm A"
+                      >
+                        Qua cầu B
+                      </th>
+                      <th
+                        className="cursor-help py-1.5 px-1.5 text-left underline decoration-dotted decoration-ink/30 underline-offset-2"
+                        title="Món gợi ý bán chéo (C) gắn chặt với B và chưa xuất hiện trực tiếp cạnh A"
+                      >
+                        Gợi ý C
+                      </th>
+                      <th
+                        className="cursor-help py-1.5 px-1.5 text-right underline decoration-dotted decoration-ink/30 underline-offset-2"
+                        title="Độ gắn kết B → C: mạnh gấp bao nhiêu lần so với mua ngẫu nhiên (vd 10.0 = gấp 10 lần)"
+                      >
+                        Lift
+                      </th>
+                      <th
+                        className="cursor-help py-1.5 pr-1.5 text-right underline decoration-dotted decoration-ink/30 underline-offset-2"
+                        title="Điểm ưu tiên tổng hợp (từ trọng số cầu nối & Weighted PageRank) để xếp hạng Top 5"
+                      >
+                        Score
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline/70">
                     {ego.motif_recommendations.map((m) => (
                       <tr
                         key={`${m.bridge_product_id}-${m.recommended_product_id}`}
+                        onMouseEnter={() => setTableHoveredSku(m.recommended_product_id)}
+                        onMouseLeave={() => setTableHoveredSku(null)}
                         onClick={() => pivotToSku(m.recommended_product_id)}
-                        className="cursor-pointer transition-colors hover:bg-surface/65"
+                        className={`cursor-pointer transition-colors ${
+                          tableHoveredSku === m.recommended_product_id
+                            ? "bg-surface/80"
+                            : "hover:bg-surface/65"
+                        }`}
                         title={`Nhấn để xoay tâm sang ${m.recommended_product_id}`}
                       >
                         <td className="py-2 pl-1.5 font-mono text-[11.5px] text-teal">
@@ -245,7 +281,10 @@ export default function GraphTab({
                           <div className="font-mono text-[11.5px] font-semibold text-moss">
                             {m.recommended_product_id}
                           </div>
-                          <div className="max-w-[160px] truncate text-[11px] text-muted">
+                          <div
+                            className="max-w-[160px] truncate text-[11px] text-muted"
+                            title={titleCaseWords(m.recommended_name)}
+                          >
                             {titleCaseWords(m.recommended_name)}
                           </div>
                         </td>
@@ -285,12 +324,15 @@ export default function GraphTab({
 
           {/* Biểu đồ thu gọn theo dõi hội tụ L1 */}
           <div>
-            <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-ink/20 pb-1.5">
+            <div className="mb-1 flex items-baseline justify-between gap-2 border-b border-ink/20 pb-1.5">
               <h2 className="font-serif text-[17.5px] font-semibold text-ink">
                 Đường cong hội tụ L₁ ({summary.convergence.length} vòng)
               </h2>
               <span className="text-[11px] text-muted">log-scale</span>
             </div>
+            <p className="mb-1 text-[11.5px] text-muted">
+              Chuẩn dư giảm dần sát 0 — thứ hạng Weighted PageRank đã hội tụ ổn định.
+            </p>
             <div className="h-[195px] w-full pt-1">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
@@ -387,42 +429,54 @@ export default function GraphTab({
         </div>
 
         {subView === "communities" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[12.5px] tabular-nums">
-              <thead>
-                <tr className="border-b border-hairline bg-surface/75 text-[11.5px] font-medium text-muted">
-                  <th className="py-2 pl-2 text-left">Nhãn cụm LPA</th>
-                  <th className="py-2 px-2 text-left">Từ khóa đặc trưng</th>
-                  <th className="py-2 px-2 text-right">Số SKU</th>
-                  <th className="py-2 px-2 text-right">Cạnh nội cụm</th>
-                  <th className="py-2 px-2 text-left">Tâm cụm</th>
-                  <th className="py-2 pr-2 text-right">Tổng doanh thu</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline/70">
-                {summary.communities.slice(0, 15).map((c) => (
-                  <tr
-                    key={c.community_id}
-                    onClick={() => pivotToSku(c.top_anchor_product_id)}
-                    className="cursor-pointer hover:bg-surface/45"
-                  >
-                    <td className="py-2.5 pl-2 font-medium text-ink">{c.community_label}</td>
-                    <td className="py-2.5 px-2 text-muted">{c.top_keywords}</td>
-                    <td className="py-2.5 px-2 text-right text-ink">{fmtInt(c.product_count)}</td>
-                    <td className="py-2.5 px-2 text-right text-muted">{fmtInt(c.edge_count)}</td>
-                    <td className="py-2.5 px-2">
-                      <span className="font-mono text-[11.5px] text-crimson mr-1.5">
-                        {c.top_anchor_product_id}
-                      </span>
-                      <span className="text-muted">{titleCaseWords(c.top_anchor_product_name)}</span>
-                    </td>
-                    <td className="py-2.5 pr-2 text-right font-medium text-ink">
-                      {fmtGbp(c.total_revenue)}
-                    </td>
+          <div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12.5px] tabular-nums">
+                <thead>
+                  <tr className="border-b border-hairline bg-surface/75 text-[11.5px] font-medium text-muted">
+                    <th className="py-2 pl-2 text-left">Nhãn cụm LPA</th>
+                    <th className="py-2 px-2 text-left">Từ khóa đặc trưng</th>
+                    <th className="py-2 px-2 text-right">Số SKU</th>
+                    <th className="py-2 px-2 text-right">Cạnh nội cụm</th>
+                    <th className="py-2 px-2 text-left">Tâm cụm</th>
+                    <th className="py-2 pr-2 text-right">Tổng doanh thu</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-hairline/70">
+                  {summary.communities.slice(0, 15).map((c) => (
+                    <tr
+                      key={c.community_id}
+                      onClick={() => pivotToSku(c.top_anchor_product_id)}
+                      className="cursor-pointer hover:bg-surface/45"
+                    >
+                      <td className="py-2.5 pl-2 font-medium text-ink">{c.community_label}</td>
+                      <td className="py-2.5 px-2 text-muted">{c.top_keywords}</td>
+                      <td className="py-2.5 px-2 text-right text-ink">{fmtInt(c.product_count)}</td>
+                      <td className="py-2.5 px-2 text-right text-muted">{fmtInt(c.edge_count)}</td>
+                      <td className="py-2.5 px-2">
+                        <span className="font-mono text-[11.5px] text-crimson mr-1.5">
+                          {c.top_anchor_product_id}
+                        </span>
+                        <span className="text-muted">{titleCaseWords(c.top_anchor_product_name)}</span>
+                      </td>
+                      <td className="py-2.5 pr-2 text-right font-medium text-ink">
+                        {fmtGbp(c.total_revenue)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {summary.communities.length > 0 && summary.product_count > 0 && (() => {
+              const c0 = summary.communities[0];
+              const pct = ((c0.product_count / summary.product_count) * 100).toFixed(1);
+              return (
+                <p className="mt-2.5 text-[11.5px] italic leading-relaxed text-muted tabular-nums">
+                  Lưu ý: Cụm #1 chiếm {pct}% ({fmtInt(c0.product_count)}/{fmtInt(summary.product_count)} SKU) vì dữ liệu bán buôn có các sản phẩm đầu mối (như{" "}
+                  <span className="font-mono not-italic text-ink">{c0.top_anchor_product_id}</span>) nối thông nhiều hóa đơn.
+                </p>
+              );
+            })()}
           </div>
         ) : (
           <div className="overflow-x-auto">

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { fmtDec, fmtGbp, fmtInt, shortTitle } from "../lib/format";
+import { fmtDec, fmtGbp, fmtInt, shortTitle, titleCaseWords } from "../lib/format";
 import type { EgoGraphResponse, MotifRecRow, TopEdgeRow } from "../types/api";
 
 interface EgoNetworkSvgProps {
@@ -8,6 +8,8 @@ interface EgoNetworkSvgProps {
   showMotifs: boolean;
   onSelectSku: (productId: string) => void;
   fullscreen?: boolean;
+  externalHoveredId?: string | null;
+  onHoverSku?: (productId: string | null) => void;
 }
 
 interface NodeLayout {
@@ -24,13 +26,13 @@ interface NodeLayout {
   motif?: MotifRecRow;
 }
 
-const CX = 460;
-const CY = 300;
-const R1 = 136;
-const R_BRIDGE = 178;
-const R2 = 232;
-const VIEW_W = 920;
-const VIEW_H = 600;
+const CX = 480;
+const CY = 320;
+const R1 = 130;
+const R_BRIDGE = 170;
+const R2 = 220;
+const VIEW_W = 960;
+const VIEW_H = 640;
 
 function pickTextAnchor(cos: number): "start" | "middle" | "end" {
   if (cos > 0.25) return "start";
@@ -99,14 +101,14 @@ function resolveLabelCollisions(nodes: NodeLayout[]): void {
       }
       // Giữ nhãn nằm gọn trong vùng an toàn của khung SVG
       const clamped = estimateLabelBox(a);
-      if (clamped.y1 < 22) a.ly += 22 - clamped.y1;
-      if (clamped.y2 > VIEW_H - 14) a.ly -= clamped.y2 - (VIEW_H - 14);
-      if (clamped.x1 < 14) {
-        a.lx += 14 - clamped.x1;
+      if (clamped.y1 < 26) a.ly += 26 - clamped.y1;
+      if (clamped.y2 > VIEW_H - 18) a.ly -= clamped.y2 - (VIEW_H - 18);
+      if (clamped.x1 < 18) {
+        a.lx += 18 - clamped.x1;
         a.anchor = "start";
       }
-      if (clamped.x2 > VIEW_W - 14) {
-        a.lx -= clamped.x2 - (VIEW_W - 14);
+      if (clamped.x2 > VIEW_W - 18) {
+        a.lx -= clamped.x2 - (VIEW_W - 18);
         a.anchor = "end";
       }
     }
@@ -119,9 +121,17 @@ export default function EgoNetworkSvg({
   showMotifs,
   onSelectSku,
   fullscreen = false,
+  externalHoveredId = null,
+  onHoverSku,
 }: EgoNetworkSvgProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+
+  const activeHoveredId = hoveredId ?? externalHoveredId ?? null;
+  const setHover = (id: string | null) => {
+    setHoveredId(id);
+    onHoverSku?.(id);
+  };
 
   const layout = useMemo(() => {
     const direct = data.direct_edges.slice(0, 8);
@@ -275,16 +285,16 @@ export default function EgoNetworkSvg({
 
   // Tính tập nút và cạnh được làm nổi bật khi di chuột dò đường đi A -> B -> C
   const highlighted = useMemo(() => {
-    if (!hoveredId) return null;
-    const set = new Set<string>([data.anchor.product_id, hoveredId]);
+    if (!activeHoveredId) return null;
+    const set = new Set<string>([data.anchor.product_id, activeHoveredId]);
     layout.bcEdges.forEach((e) => {
-      if (e.to.id === hoveredId) set.add(e.from.id);
-      if (e.from.id === hoveredId) set.add(e.to.id);
+      if (e.to.id === activeHoveredId) set.add(e.from.id);
+      if (e.from.id === activeHoveredId) set.add(e.to.id);
     });
     return set;
-  }, [hoveredId, data.anchor.product_id, layout.bcEdges]);
+  }, [activeHoveredId, data.anchor.product_id, layout.bcEdges]);
 
-  const hoveredNode = hoveredId ? layout.posMap.get(hoveredId) ?? null : null;
+  const hoveredNode = activeHoveredId ? layout.posMap.get(activeHoveredId) ?? null : null;
 
   const nodeColor = (role: NodeLayout["role"]) => {
     if (role === "A") return "#9B2226";
@@ -391,11 +401,11 @@ export default function EgoNetworkSvg({
             {/* Chú thích góc nhỏ chỉ tên vòng (không đè lên các nút phía trên) */}
             <g transform="translate(18, 22)">
               <text x="0" y="0" fontSize="9.5" fill="#57534E">
-                Vòng trong (B) · Đồng mua trực tiếp
+                Vòng trong (B) · Đồng mua trực tiếp (số trên nét liền = số đơn chung)
               </text>
               {showMotifs && (
                 <text x="0" y="15" fontSize="9.5" fill="#2D6A4F">
-                  Vòng ngoài (C) · Gợi ý bắc cầu 2 bước (Motif)
+                  Vòng ngoài (C) · Gợi ý bắc cầu 2 bước (nét đứt)
                 </text>
               )}
             </g>
@@ -414,7 +424,7 @@ export default function EgoNetworkSvg({
                     x2={target.x}
                     y2={target.y}
                     stroke={isBridgeOnly ? "#78716C" : "#335C67"}
-                    strokeWidth={hoveredId === target.id ? 2.4 : isBridgeOnly ? 1.2 : 1.5}
+                    strokeWidth={activeHoveredId === target.id ? 2.4 : isBridgeOnly ? 1.2 : 1.5}
                     strokeDasharray={isBridgeOnly ? "4 3" : undefined}
                   />
                   {count != null && (
@@ -436,11 +446,11 @@ export default function EgoNetworkSvg({
               );
             })}
 
-            {/* Các cạnh gợi ý 2 bước (Motif) B -> C */}
+            {/* Các cạnh gợi ý 2 bước (Motif) B -> C uốn cong Bézier hướng ra ngoài để tránh cắt xuyên nút B lân cận */}
             {layout.bcEdges.map(({ motif, from, to }) => {
               const active =
                 !highlighted || (highlighted.has(from.id) && highlighted.has(to.id));
-              const focused = hoveredId === to.id || hoveredId === from.id;
+              const focused = activeHoveredId === to.id || activeHoveredId === from.id;
               const dx = to.x - from.x;
               const dy = to.y - from.y;
               const dist = Math.hypot(dx, dy) || 1;
@@ -448,16 +458,28 @@ export default function EgoNetworkSvg({
               const y1 = from.y + (dy / dist) * (from.radius + 2);
               const x2 = to.x - (dx / dist) * (to.radius + 5);
               const y2 = to.y - (dy / dist) * (to.radius + 5);
-              const mx = (x1 + x2) / 2 - (dy / dist) * 8;
-              const my = (y1 + y2) / 2 + (dx / dist) * 8;
+
+              // Điểm điều khiển uốn ra phía ngoài so với tâm (CX, CY)
+              const mx0 = (x1 + x2) / 2;
+              const my0 = (y1 + y2) / 2;
+              let nx = -dy / dist;
+              let ny = dx / dist;
+              if (nx * (mx0 - CX) + ny * (my0 - CY) < 0) {
+                nx = -nx;
+                ny = -ny;
+              }
+              const curveOffset = Math.min(28, dist * 0.18);
+              const cpx = mx0 + nx * curveOffset;
+              const cpy = my0 + ny * curveOffset;
+              // Đỉnh của đường cong Bézier bậc 2 tại t = 0.5
+              const mx = 0.25 * x1 + 0.5 * cpx + 0.25 * x2;
+              const my = 0.25 * y1 + 0.5 * cpy + 0.25 * y2;
               const showLiftLabel = focused;
               return (
                 <g key={`bc-${from.id}-${to.id}`} opacity={active ? 1 : 0.14} className="transition-opacity">
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
+                  <path
+                    d={`M ${x1} ${y1} Q ${cpx} ${cpy} ${x2} ${y2}`}
+                    fill="none"
                     stroke={focused ? "#9B2226" : "#2D6A4F"}
                     strokeWidth={focused ? 2.1 : 1.35}
                     strokeDasharray="5 3.5"
@@ -486,7 +508,7 @@ export default function EgoNetworkSvg({
             {layout.nodes.map((node) => {
               const isCenter = node.role === "A";
               const active = !highlighted || highlighted.has(node.id);
-              const isHover = hoveredId === node.id;
+              const isHover = activeHoveredId === node.id;
               const fill = nodeColor(node.role);
 
               return (
@@ -494,12 +516,13 @@ export default function EgoNetworkSvg({
                   key={node.id}
                   opacity={active ? 1 : 0.2}
                   className={isCenter ? "cursor-default" : "cursor-pointer"}
-                  onMouseEnter={() => setHoveredId(node.id)}
-                  onMouseLeave={() => setHoveredId(null)}
+                  onMouseEnter={() => setHover(node.id)}
+                  onMouseLeave={() => setHover(null)}
                   onClick={() => {
                     if (!isCenter) onSelectSku(node.id);
                   }}
                 >
+                  <title>{`${node.id} — ${titleCaseWords(node.name)}`}</title>
                   {isHover && (
                     <circle
                       cx={node.x}
@@ -596,31 +619,35 @@ export default function EgoNetworkSvg({
           {hoveredNode ? (
             hoveredNode.role === "A" ? (
               <span className="text-ink">
-                <strong className="font-mono text-crimson">{hoveredNode.id}</strong> — W-PR{" "}
+                <strong className="font-mono text-crimson">{hoveredNode.id}</strong>{" "}
+                ({titleCaseWords(hoveredNode.name)}) — W-PR{" "}
                 {data.anchor.weighted_pagerank.toFixed(5)} (hạng #{data.anchor.weighted_rank}) ·{" "}
                 {fmtInt(data.anchor.total_orders)} đơn · {fmtGbp(data.anchor.total_revenue)}
               </span>
             ) : hoveredNode.motif ? (
               <span className="text-ink">
-                <strong className="font-mono text-moss">{hoveredNode.id}</strong> qua cầu{" "}
+                <strong className="font-mono text-moss">{hoveredNode.id}</strong>{" "}
+                ({titleCaseWords(hoveredNode.name)}) qua cầu{" "}
                 <span className="font-mono">{hoveredNode.motif.bridge_product_id}</span> · Score{" "}
                 <strong>{hoveredNode.motif.cross_sell_score.toFixed(3)}</strong> · lift{" "}
                 {fmtDec(hoveredNode.motif.bc_lift, 2)} — nhấn để xoay tâm
               </span>
             ) : hoveredNode.edge ? (
               <span className="text-ink">
-                <strong className="font-mono text-teal">{hoveredNode.id}</strong> ·{" "}
+                <strong className="font-mono text-teal">{hoveredNode.id}</strong>{" "}
+                ({titleCaseWords(hoveredNode.name)}) ·{" "}
                 {hoveredNode.edge.co_purchase_count} đơn chung · lift{" "}
                 {fmtDec(hoveredNode.edge.lift, 2)} · conf{" "}
                 {fmtDec(hoveredNode.edge.confidence * 100, 1)}% — nhấn để xoay tâm
               </span>
             ) : (
               <span className="text-ink">
-                <strong className="font-mono">{hoveredNode.id}</strong> — nhấn để xoay tâm
+                <strong className="font-mono">{hoveredNode.id}</strong>{" "}
+                ({titleCaseWords(hoveredNode.name)}) — nhấn để xoay tâm
               </span>
             )
           ) : (
-            <span>Di chuột để soi trọng số · Nhấn nút B hoặc C để xoay tâm sản phẩm</span>
+            <span>Di chuột để soi tên đầy đủ &amp; trọng số · Nhấn nút B hoặc C để xoay tâm sản phẩm</span>
           )}
         </div>
       </div>
