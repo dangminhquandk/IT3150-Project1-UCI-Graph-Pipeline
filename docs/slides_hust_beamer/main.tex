@@ -1,0 +1,455 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+%% Giao diện chuẩn nhận diện HUST 2026 (https://github.com/dangminhquandk/HUST-Beamer-Theme)
+\usetheme[
+  color=red,
+  font=lato,
+  titlefont=avantgarde,
+  footerlogo=mark,
+  bar=thin,
+  titlepage=cover,
+  sectionpage=panel,
+  numbering=fraction,
+  headerright=pagenumber,
+  progressbar=on,
+  dateaddress=on,
+  address={Hà Nội},
+  logomode=vector,
+  logolayout=4b,
+  logounit={TRƯỜNG CÔNG NGHỆ THÔNG TIN\newline VÀ TRUYỀN THÔNG},
+  framebg=on,
+  footermeta=on,
+  footerauthor={Đặng Minh Quân - 202416323},
+  footertitle={IT3150 - Project I: Data Pipeline phân tán \& Đồ thị đồng mua hàng},
+  footerdate={12/2026}
+]{HUST}
+
+\input{hust-setup}
+\graphicspath{{assets/}{../figures/}}
+
+\usepackage[backend=biber,style=numeric,sorting=none,maxcitenames=2,mincitenames=1]{biblatex}
+\addbibresource{refs.bib}
+
+\title[IT3150 - Data Pipeline phân tán \& Đồ thị đồng mua hàng]{%
+  {\normalsize BÁO CÁO BẢO VỆ ĐỒ ÁN IT3150 --- PROJECT I}\\[6pt]
+  {\bfseries Xây dựng Data Pipeline phân tán phục vụ xử lý và phân tích dữ liệu mạng lưới quy mô lớn}%
+}
+\subtitle{Ứng dụng Apache Spark, GraphFrames \& Weighted PageRank trên mạng lưới đồng mua hàng UCI Online Retail II}
+\author[Đặng Minh Quân - 202416323]{Đặng Minh Quân --- MSSV: 202416323 (KHMT IT1 01 - K69)\\[2pt] GVHD: TS. Đỗ Tuấn Anh}
+\institute{Trường Công nghệ Thông tin và Truyền thông (SoICT),\\Đại học Bách khoa Hà Nội}
+\date{Hà Nội, tháng 12 năm 2026}
+
+\begin{document}
+
+%% ------------------------------------------------------------- Trang bìa
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+%% ------------------------------------------------------------- Nội dung chính (TOC)
+\begin{husttocframe}[title={Nội dung chính}, split=3]
+\end{husttocframe}
+
+%% ============================================================= PHẦN 1
+\section[Bài toán \& Kiến trúc]{Bài toán \& Kiến trúc Hệ thống}
+\subsection{Dữ liệu thực tế UCI Online Retail II}
+\subsection{Kiến trúc 5 tầng \& 4 trụ cột công nghệ}
+
+%% Slide 1/12
+\begin{frame}{Bài toán \& Bộ dữ liệu thực tế UCI Online Retail II}{Khối lượng lớn, dữ liệu giao dịch bẩn và thách thức tổ hợp giỏ hàng}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{1,067,371 dòng thô}
+        \centering\scriptsize
+        \textbf{53,628} hóa đơn gốc\\
+        Kỳ \texttt{12/2009 -- 12/2011}\\
+        Anh \& \textbf{42 quốc gia} khác
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{alertblock}{4,743 SKU hợp lệ}
+        \centering\scriptsize
+        \textbf{88.63 MB} CSV gốc\\
+        \textbf{1,009,920} dòng sau làm sạch\\
+        \textbf{46,922} hóa đơn hợp lệ
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{exampleblock}{\pounds 20.11M doanh thu}
+        \centering\scriptsize
+        \textbf{39,516} đơn Completed\\
+        \textbf{34,651} giỏ lọc \texttt{[2, 80]}\\
+        \textbf{5,852} khách hàng định danh
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+
+  \vskip 0.9em
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{\textcolor{hustmain}{Mục tiêu \& Thách thức thực tế}}
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item Khai phá \textbf{sản phẩm dẫn dắt}, \textbf{cụm sinh thái} và \textbf{gợi ý bán chéo 2 bước} từ nhật ký hóa đơn thực\hustfootcite{chen2012online}.
+        \item Dữ liệu bẩn: \textbf{19,494} đơn hủy (\texttt{C...}), mã phí \texttt{POST}/\texttt{BANK CHARGES}, đơn giá $\le 0$ và trùng dòng.
+        \item Giỏ bán buôn lớn gây bùng nổ cạnh $O(k^2)$ tạo \emph{clique} nhiễu trong đồ thị đồng mua.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \textbf{\textcolor{hustmain}{Ánh xạ chuẩn đầu ra (CLO1--CLO4)}}
+      \begin{hustsqlist}\setlength{\itemsep}{3pt}
+        \item \textbf{CLO1:} Mô hình đồ thị, nén CSR \& tự cài đặt \texttt{Weighted PageRank}.
+        \item \textbf{CLO2:} PySpark 3.5.3 + Parquet 3 tầng + SQLite 3 + FastAPI/React.
+        \item \textbf{CLO3:} 3 Benchmark (Storage, Spark Tuning, Scaling).
+        \item \textbf{CLO4:} Báo cáo kỹ nghệ, \texttt{18/18} pytest \& demo trực tiếp.
+      \end{hustsqlist}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 2/12
+\begin{frame}{Kiến trúc tổng thể 5 tầng \& 4 trụ cột công nghệ}{Phân tách rõ Ingestion, Lakehouse, Xử lý phân tán, Serving và Giao diện Web}
+  \begin{center}
+    \includegraphics[width=0.98\textwidth,height=0.60\textheight,keepaspectratio]{fig01_architecture_5tier.png}
+    \hustcaption[Hình][1]{Kiến trúc 5 tầng từ dữ liệu thô UCI đến giao diện Web Warm Editorial (FastAPI + React).}
+  \end{center}
+  \vskip 0.3em
+  \begin{columns}[T]
+    \begin{column}{0.24\textwidth}
+      \begin{block}{\centering 1. Python \& CSR}
+        \centering\scriptsize Python 3.10, \texttt{numpy}, \texttt{pandas}, baseline đơn luồng \& CSR.
+      \end{block}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \begin{block}{\centering 2. PySpark \& Parquet}
+        \centering\scriptsize PySpark 3.5.3, Snappy, Hive \texttt{year=/month=/}.
+      \end{block}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \begin{alertblock}{\centering 3. GraphFrames}
+        \centering\scriptsize GF 0.8.3\hustfootcite{dave2016graphframes} + \texttt{Weighted PageRank} tự cài đặt.
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \begin{exampleblock}{\centering 4. SQLite \& Web}
+        \centering\scriptsize SQLite 3 (14 bảng) + FastAPI + React/Tailwind.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% ============================================================= PHẦN 2
+\section[Dữ liệu \& Xử lý lô]{Làm sạch Dữ liệu \& Xử lý lô}
+\subsection{Quy trình Veracity 6 bước \& Parquet 3 tầng}
+\subsection{Phân tích lô Spark SQL \& RFM NTILE(4)}
+
+%% Slide 3/12
+\begin{frame}{Quy trình làm sạch Veracity 6 bước \& Lưu trữ Parquet 3 tầng}{Giảm dung lượng 9.36x bằng nén Snappy \& phân vùng Hive theo tháng}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \scriptsize
+      \textbf{\textcolor{hustmain}{Bảng kiểm định Veracity 6 bước (\texttt{data\_quality\_report})}}
+      \vskip 0.4em
+      \begin{tabularx}{\linewidth}{@{}c X r r@{}}
+        \toprule
+        \textbf{\#} & \textbf{Quy tắc xử lý dữ liệu} & \textbf{Ảnh hưởng} & \textbf{Còn lại} \\
+        \midrule
+        1 & Gắn nhãn đơn hủy (\texttt{'C...'}) & 19,494 & 1,067,371 \\
+        2 & Loại phí (\texttt{POST}, \texttt{D}, \texttt{M}, \texttt{BANK}...) & $-$5,881 & 1,061,490 \\
+        3 & Loại giá \texttt{Price <= 0} / NULL & $-$6,167 & 1,055,323 \\
+        4 & Lọc \texttt{Quantity = 0} (giữ hủy $<0$) & 0 & 1,055,323 \\
+        5 & Chuẩn hóa \texttt{Description} từ catalog & 59,863 & 1,055,323 \\
+        6 & Gộp trùng \texttt{(Invoice, StockCode)} & $-$45,403 & \textbf{1,009,920} \\
+        \bottomrule
+      \end{tabularx}
+      \vskip 0.6em
+      \begin{block}{Lưu trữ 3 tầng (\texttt{storage\_comparison})}
+        \scriptsize
+        \textbullet\ \textbf{Raw CSV:} 88.63 MB (1 file, hướng dòng)\\
+        \textbullet\ \textbf{Refined Parquet:} \textbf{9.47 MB} (\textbf{9.36x}, Sort-on-Write + Snappy)\\
+        \textbullet\ \textbf{Partitioned Parquet:} \textbf{10.07 MB} (\textbf{8.80x}, 25 thư mục \texttt{year=/month=/})
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{fig03_storage_3tier.png}
+      \hustcaption[Hình][2]{So sánh dung lượng và tỷ lệ nén 3 tầng lưu trữ.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 4/12
+\begin{frame}{Phân tích lô thuần Spark SQL \& RFM \texttt{NTILE(4)}}{Thay thế mô hình phân cụm hộp đen bằng hàm cửa sổ SQL minh bạch}
+  \begin{center}
+    \includegraphics[width=0.98\textwidth,height=0.47\textheight,keepaspectratio]{fig04_monthly_revenue_rfm.png}
+    \hustcaption[Hình][3]{Doanh thu 25 tháng (đỉnh \texttt{2011-11}: \pounds 1.46M) và phân khúc khách hàng RFM \texttt{NTILE(4)}.}
+  \end{center}
+  \vskip 0.3em
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \scriptsize
+      \begin{tabularx}{\linewidth}{@{}X r r r@{}}
+        \toprule
+        \textbf{Phân khúc RFM} & \textbf{Khách} & \textbf{TB đơn} & \textbf{\% Doanh thu} \\
+        \midrule
+        \textbf{Champions} & \textbf{1,751} & \textbf{15.00} & \textbf{80.83\%} \\
+        Loyal Customers & 1,171 & 4.36 & 11.24\% \\
+        Potential / Recent & 1,181 & 2.52 & 5.12\% \\
+        At-Risk / Hibernating & 1,749 & 1.29 & 2.81\% \\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{exampleblock}{Điểm nhấn kinh doanh (\pounds 20.11M)}
+        \scriptsize
+        \textbullet\ \textbf{Thị trường:} UK chiếm \textbf{85.70\%} (\pounds 17.24M), kế tiếp là EIRE (3.13\%) \& Netherlands (2.73\%).\\
+        \textbullet\ \textbf{Top SKU doanh thu:} \texttt{22423} REGENCY CAKESTAND (\pounds 344.6K); tần suất: \texttt{85123A} (5,464 đơn).\\
+        \textbullet\ \textbf{Minh bạch:} 29.9\% khách \textbf{Champions} đóng góp tới \textbf{80.83\%} doanh thu định danh.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% ============================================================= PHẦN 3
+\section[Đồ thị \& Demo Web]{Phân tích Đồ thị \& Demo Giao diện Web}
+\subsection{Xây dựng Đồ thị \& Weighted PageRank}
+\subsection{GraphFrames \& Demo Warm Editorial}
+
+%% Slide 5/12
+\begin{frame}{Thiết kế đồ thị đồng mua hàng (\texttt{CoPurchaseGraphBuilder})}{Tối ưu Half-Matrix Self-Join giảm 50\% dữ liệu shuffle}
+  \begin{center}
+    \includegraphics[width=0.98\textwidth,height=0.45\textheight,keepaspectratio]{fig02_half_matrix_pipeline.png}
+    \hustcaption[Hình][4]{Luồng xây dựng đồ thị đồng mua: lọc giỏ $[2,80]$, Half-Matrix Self-Join và cắt tỉa Backbone top-12.}
+  \end{center}
+  \vskip 0.4em
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{1. Chặn clique $O(k^2)$}
+        \scriptsize Giữ giỏ hợp lệ $2 \le |B| \le 80$ (\textbf{34,651} giỏ từ 39,516 đơn Completed) để loại đơn bán buôn ngoại lai.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{alertblock}{2. Half-Matrix Join}
+        \scriptsize Điều kiện \texttt{a.StockCode < b.StockCode} giảm \textbf{50\%} cặp sinh ra trước khi chiếu đối xứng 2 chiều.
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{exampleblock}{3. Trọng số \& Tỉa cạnh}
+        \scriptsize $w_{uv} = c_{uv}\ln(1+\text{lift}_{uv})$, lọc $c\ge 5, \text{lift}\ge 1.2$.\\
+        $|E_{\text{full}}| = \mathbf{73{,}696}$; $|E_{\text{bb}}| = \mathbf{38{,}375}$.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 6/12
+\begin{frame}{Tự cài đặt \texttt{Weighted PageRank} (CSR \& PySpark)}{Kiểm chứng chéo hai bản cài đặt độc lập với sai số $L_1 = 2.904 \times 10^{-16}$}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \begin{block}{Công thức lặp có xử lý đỉnh treo ($\alpha = 0.15$)}
+        \scriptsize
+        \[
+          PR^{(t+1)}(v) = \frac{\alpha}{|V|} + (1-\alpha)\!\left(\sum_{(u,v)\in E} PR^{(t)}(u)\frac{w_{uv}}{W_{\text{out}}(u)} + \frac{1}{|V|}\sum_{u \in D} PR^{(t)}(u)\right)
+        \]
+      \end{block}
+      \vskip 0.4em
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{Bản 1 --- Mảng nén CSR (NumPy):} lưu \texttt{indptr}, \texttt{indices}, \texttt{norm\_weights}; mỗi vòng lặp dùng \texttt{np.repeat} + \texttt{np.bincount} ($O(|V|+|E|)$, \textbf{0.15 ms/vòng}).
+        \item \textbf{Bản 2 --- PySpark DataFrame:} cache \texttt{norm\_edges} bằng \texttt{MEMORY\_AND\_DISK}, gọi \texttt{localCheckpoint(eager=True)} mỗi 5 vòng để cắt RDD lineage.
+        \item \textbf{Bất biến kiểm chứng:} $\sum_{v} PR(v) = \mathbf{1.0}$ ở mọi vòng; $L_1$ giảm $0.6074 \to 0.00288$ sau 15 vòng; \textbf{sai số Spark vs CSR = $2.904 \times 10^{-16}$}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{fig05_pagerank_convergence_l1.png}
+      \hustcaption[Hình][5]{Đường hội tụ $L_1$ (log-scale) trùng khớp giữa PySpark và CSR.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 7/12
+\begin{frame}{GraphFrames 0.8.3: So sánh thứ hạng, LPA \& 2-Hop Motif}{Trọng số đồng mua đẩy mạnh nhóm sản phẩm ghép bộ nội thất}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \scriptsize
+      \textbf{\textcolor{hustmain}{1. Sản phẩm tăng hạng mạnh (Weighted vs Unweighted)}}
+      \vskip 0.3em
+      \begin{tabularx}{\linewidth}{@{}l X c r@{}}
+        \toprule
+        \textbf{SKU} & \textbf{Tên sản phẩm} & \textbf{Hạng} & \textbf{$\Delta$} \\
+        \midrule
+        \texttt{82483} & Wood 2 Drawer Cabinet White & 72 $\to$ 41 & \textbf{+31} \\
+        \texttt{82486} & Wood S/3 Cabinet Ant White & 59 $\to$ 36 & \textbf{+23} \\
+        \texttt{82494L} & Wooden Frame Antique White & 30 $\to$ 12 & \textbf{+18} \\
+        \texttt{85123A} & White Hanging Heart T-Light & 1 $\to$ 1 & 0 \\
+        \bottomrule
+      \end{tabularx}
+      \vskip 0.6em
+      \begin{block}{2. Phân cụm LPA (\textbf{187} cụm)}
+        \scriptsize Tự gán nhãn từ khóa: \emph{Heart \& Metal} (1,723 SKU), \emph{Box \& Tin} (359), \emph{Bag \& Lunch} (234), \emph{Christmas \& Decoration} (144).
+      \end{block}
+      \vskip 0.3em
+      \begin{exampleblock}{3. 2-Hop Motif (\textbf{17,601} gợi ý bán chéo)}
+        \scriptsize Mẫu \texttt{(a)-[e1]->(b); (b)-[e2]->(c); !(a)-[]->(c)}\\
+        VD: \texttt{22423} $\to$ \texttt{23174} (Sugar Bowl) $\to$ \texttt{23172} (Tea Plate Pink), cầu nối \texttt{bc\_lift} = \textbf{71.07}.
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.73\textheight,keepaspectratio]{fig06_ego_network_22423.png}
+      \hustcaption[Hình][6]{Ego-Network 2 vòng quanh \texttt{22423} (Regency Cakestand 3 Tier).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 8/12
+\begin{frame}{Demo giao diện Web Warm Editorial (FastAPI + React)}{Trải nghiệm tương tác trực quan trên \texttt{data/serving\_layer.db} chỉ-đọc}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{ui_tab1_lakehouse.png}
+      \hustcaption[Hình][7]{Tab 1: Tổng quan Lakehouse, Veracity 6 bước \& dung lượng 3 tầng.}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{ui_tab3_ego_network.png}
+      \hustcaption[Hình][8]{Tab 3: Ego-Network SVG 2 vòng xoay tâm \& đường hội tụ $L_1$.}
+    \end{column}
+  \end{columns}
+  \vskip 0.4em
+  \begin{block}{Lộ trình Demo 60 giây (\texttt{FastAPI ?mode=ro} + React 18 / Tailwind / Recharts / Font offline)}
+    \scriptsize
+    \textbf{Tab 1:} Veracity \& nén 9.36x \enspace$\to$\enspace
+    \textbf{Tab 2:} Doanh thu 25 tháng \& RFM \texttt{NTILE(4)} \enspace$\to$\enspace
+    \textbf{Tab 3:} \texttt{Ctrl+K} tìm \texttt{22423}, click xoay tâm SVG \& phóng to \enspace$\to$\enspace
+    \textbf{Tab 4:} 3 Benchmark.
+  \end{block}
+\end{frame}
+
+%% ============================================================= PHẦN 4
+\section[Thực nghiệm \& Tổng kết]{Thực nghiệm Hiệu năng \& Tổng kết}
+\subsection{SQL Storage \& Spark Tuning}
+\subsection{Scaling Curve \& Chuẩn đầu ra CLO1--CLO4}
+
+%% Slide 9/12
+\begin{frame}{Thực nghiệm 1: Hiệu năng lưu trữ SQL \& Parquet}{Partition Pruning + Column Projection giảm tới 99.91\% I/O và tăng tốc 281.20x}
+  \begin{center}
+    \includegraphics[width=0.98\textwidth,height=0.49\textheight,keepaspectratio]{fig07_sql_storage_benchmark.png}
+    \hustcaption[Hình][9]{Thời gian thực thi và lượng dữ liệu đọc (MB) qua 4 truy vấn chuẩn trên 1.067M dòng.}
+  \end{center}
+  \vskip 0.3em
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l X r r r r@{}}
+    \toprule
+    \textbf{Truy vấn} & \textbf{Loại truy vấn} & \textbf{CSV (s)} & \textbf{Parquet PV (s)} & \textbf{Tăng tốc} & \textbf{Giảm I/O} \\
+    \midrule
+    \texttt{Q1\_Peak\_Season} & Lọc T11/2011, $\text{Total}\ge 100$ & 0.8602 & \textbf{0.0031} & \textbf{277.09x} & \textbf{99.69\%} \\
+    \texttt{Q2\_Country\_Q4} & GroupBy Quốc gia Q4/2011 & 0.8071 & 0.0124 & 65.27x & 99.68\% \\
+    \texttt{Q3\_Top\_Products} & JOIN Catalog T12/2010 & 0.8360 & 0.0097 & 86.23x & 99.90\% \\
+    \texttt{Q4\_UK\_Wholesale} & Đếm bán buôn Anh T11/2010 & 0.7932 & \textbf{0.0028} & \textbf{281.20x} & \textbf{99.91\%} \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+%% Slide 10/12
+\begin{frame}{Thực nghiệm 2: Tinh chỉnh Apache Spark (\texttt{4p} vs \texttt{8p} vs \texttt{32p})}{Cấu hình 8 partitions + \texttt{MEMORY\_AND\_DISK} nhanh gấp 4.19x so với không cache}
+  \begin{columns}[T]
+    \begin{column}{0.59\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.73\textheight,keepaspectratio]{fig08_spark_tuning_benchmark.png}
+      \hustcaption[Hình][10]{Thời gian 5 pha đồ thị trên 992,069 giao dịch Completed.}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{4p --- Uncached (218.71s)}
+        \scriptsize Không cache đồ thị nên phải tính lại tự nối qua cả 4 thuật toán (Motif tự nối 3 nhánh). Riêng \textbf{Motif mất 99.33s}, Weighted PR mất 46.56s.
+      \end{block}
+      \vskip 0.35em
+      \begin{exampleblock}{8p --- Cached tối ưu (\textbf{52.19s})}
+        \scriptsize \textbf{Nhanh gấp 4.19x}!\\
+        \textbullet\ Motif: $99.33\text{s} \to \mathbf{5.08\text{s}}$ (\textbf{19.54x})\\
+        \textbullet\ Weighted PR: $46.56\text{s} \to \mathbf{5.44\text{s}}$ (\textbf{8.56x})
+      \end{exampleblock}
+      \vskip 0.35em
+      \begin{alertblock}{32p --- Over-Partitioned (76.45s)}
+        \scriptsize Chậm hơn \textbf{1.46x} so với 8p vì đồ thị ~4.7K đỉnh bị chia quá nhỏ, tăng overhead lập lịch task \& shuffle.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 11/12
+\begin{frame}{Thực nghiệm 3: Đường cong mở rộng quy mô (\texttt{250K $\to$ 3.0M})}{Đánh giá trung thực giữa Python CSR đơn luồng và PySpark phân tán}
+  \begin{center}
+    \includegraphics[width=0.98\textwidth,height=0.50\textheight,keepaspectratio]{fig09_scaling_curve_benchmark.png}
+    \hustcaption[Hình][11]{Thời gian tổng và hệ số tăng trưởng qua 3 mốc dữ liệu tăng gấp 12 lần.}
+  \end{center}
+  \vskip 0.3em
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \scriptsize
+      \begin{tabularx}{\linewidth}{@{}l r r r r@{}}
+        \toprule
+        \textbf{Mốc} & \textbf{Python (s)} & \textbf{Tăng} & \textbf{PySpark (s)} & \textbf{Tăng} \\
+        \midrule
+        250K & 0.69 & 1.00x & 14.36 & 1.00x \\
+        1.07M (UCI) & 3.44 & 5.02x & 33.57 & 2.34x \\
+        \textbf{3.0M} & \textbf{6.43} & \textbf{9.37x} & \textbf{57.17} & \textbf{3.98x} \\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{alertblock}{Nhận định kỹ thuật trung thực}
+        \scriptsize
+        Dưới 3M dòng vừa RAM 1 máy, Python CSR nhanh hơn do \textbf{không tốn chi phí JVM/shuffle}. Nhưng độ dốc tăng thời gian của PySpark chậm hơn \textbf{2.35x} (\textbf{3.98x} vs \textbf{9.37x}) và tránh trần RAM đơn máy (Python \textbf{2,119 MB} vs Driver RSS \textbf{79 MB*}).
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% Slide 12/12
+\begin{frame}{Tổng kết, kiểm định chất lượng \& Sẵn sàng vấn đáp}{Hoàn thiện trọn vẹn CLO1--CLO4 trên dữ liệu thật UCI Online Retail II}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{CLO1 --- Giải thuật \& Cấu trúc dữ liệu}
+        \scriptsize Half-Matrix Self-Join giảm 50\% shuffle; tự cài đặt \texttt{Weighted PageRank} trên CSR \& PySpark khớp tới \textbf{$L_1 = 2.904 \times 10^{-16}$}, bảo toàn $\sum PR = 1.0$.
+      \end{block}
+      \vskip 0.4em
+      \begin{block}{CLO2 --- Hệ thống Pipeline \& Demo}
+        \scriptsize 5 tầng khép kín: Parquet 3 tầng (9.36x), Spark SQL + RFM \texttt{NTILE(4)}, GraphFrames (187 LPA, 17,601 Motif), SQLite 3 (14 bảng) & Web FastAPI + React.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{CLO3 --- 3 Benchmark Thực nghiệm}
+        \scriptsize Storage nhanh tới \textbf{281.20x} (\textbf{$-$99.91\%} I/O); Spark Tuning \textbf{4.19x} (\texttt{8p Cached 52.19s}); Scaling curve \textbf{3.98x} vs \textbf{9.37x} ở mốc 3.0M dòng.
+      \end{alertblock}
+      \vskip 0.4em
+      \begin{exampleblock}{CLO4 --- Kiểm thử & Triển khai}
+        \scriptsize \textbf{18/18 pytest PASSED}, \textbf{ruff 0 lỗi}, cụm Docker 3 container Spark 3.5.3 + GraphFrames 0.8.3 đã kiểm chứng read-only.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+  \vskip 0.6em
+  \centering
+  {\footnotesize\textbf{\textcolor{hustmain}{Mã nguồn công khai:}} \url{https://github.com/dangminhquandk/IT3150-Project1-UCI-Graph-Pipeline}}
+\end{frame}
+
+%% ------------------------------------------------------------- Trang cảm ơn / Q&A
+\begin{hustdarkframe}
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=center, text width=0.72\paperwidth, align=center] at (current page.center) {%
+      {\fontsize{28pt}{34pt}\selectfont\bfseries\color{white}CẢM ƠN THẦY ĐÃ LẮNG NGHE!\par}
+      \vspace{0.8em}
+      {\large\bfseries\color{hustsubyellow}SẴN SÀNG PHẢN BIỆN \& HỎI ĐÁP (Q\&A)\par}
+      \vspace{1.2em}
+      {\normalsize\color{white!95}Đặng Minh Quân --- MSSV: 202416323 (KHMT IT1 01 - K69)\par}
+      \vspace{0.25em}
+      {\small\color{white!85}GVHD: TS. Đỗ Tuấn Anh\par}
+      \vspace{0.25em}
+      {\footnotesize\color{white!80}\nolinkurl{github.com/dangminhquandk/IT3150-Project1-UCI-Graph-Pipeline}\par}
+    };
+    \node[anchor=south] at ([yshift=0.075\paperheight] current page.south) {%
+      {\usebeamerfont{slogan}\color{white!90}ONE LOVE. ONE FUTURE.}%
+    };
+  \end{tikzpicture}
+\end{hustdarkframe}
+
+\end{document}
